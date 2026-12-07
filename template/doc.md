@@ -225,12 +225,16 @@ Float_t Lpf_Filter_Update(Lpf_Filter_t* lpf, Float_t input);
 
 ## dsp/sin_lut
 
-查表法正弦：256 点表 + 线性插值，输入任意角度（rad），输出 `[-1, 1]`。
-最大绝对误差约 `7.5e-5`，比 `sinf` 快，适合每个 PWM 周期都要计算相位的场合。
+查表法正弦：512 点表 + 线性插值，输入任意角度（rad），输出 `[-1, 1]`。
+最大绝对误差约 `1.9e-5`，支持至少 400 点/周期，比 `sinf` 快，适合每个 PWM 周期都要计算相位的场合。
 
 ```c
 Float_t Sin_Lut_Get(Float_t theta);
+Float_t Sin_Lut_Get_Normalized(Float_t theta);
 ```
+
+`Sin_Lut_Get` 内部用 `fmodf` 归一化；`Sin_Lut_Get_Normalized` 省去 `fmodf`，
+只做一次廉价回绕，适合相位本来就在 `[0, 2π)` 的场合（SPWM/SPLL 用这个）。
 
 表在 flash 中（1 KB），无初始化与内部状态，可直接替换 `sinf`。
 
