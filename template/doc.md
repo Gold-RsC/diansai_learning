@@ -36,6 +36,7 @@ debug/          调试输出与上位机
 - [dsp/notch](#dspnotch)
 - [dsp/goertzel](#dspgoertzel)
 - [dsp/lpf](#dsplpf)
+- [dsp/sin_lut](#dspsin_lut)
 
 **filter/** — 通用滤波器
 
@@ -57,7 +58,7 @@ debug/          调试输出与上位机
 
 **control/ac/** — 交流量场合
 
-- [control/ac/pr](#controlacpr)
+- [control/ac/qpr](#controlacqpr)
 - [control/ac/droop](#controlacdroop)
 - [control/ac/spwm](#controlacspwm)
 
@@ -75,6 +76,7 @@ debug/          调试输出与上位机
 
 - [debug/print_adapt](#debugprint_adapt)
 - [debug/vofa](#debugvofa)
+- [debug/debug](#debugdebug)
 
 ## mbase
 
@@ -131,17 +133,18 @@ void CHRTIM_IT_Callbacks_Register(HRTIM_IT_Callbacks_t* hrtim_it_callbacks);
 ## driver/adc
 
 多通道 ADC 的 CubeMX 配置封装：定时器触发 + DMA 循环搬运 + 回调注册。
+VREFINT 走**注入组**测 VDDA，规则组只搬模拟通道。
 
 ```c
 /* 用户配置区 */
-#define ADC1_CHANNEL_NUM 3     // 必须与 CubeMX 的 Number of Conversion 一致
+#define ADC1_CHANNEL_NUM 2     // 只统计规则组模拟通道，必须与 CubeMX 的 Number of Conversion 一致
 #define ADC2_CHANNEL_NUM 0
 ...
 typedef uint16_t ADC_DMA_Buffer_t;   // 与 CubeMX 里 DMA 数据宽度对应
 
 /* 共享缓冲，各 ADC 依次排布 */
 #define ADC_DMA_BUFFER_SIZE (...)
-extern ADC_DMA_Buffer_t adc_dma_buffer[ADC_DMA_BUFFER_SIZE];
+extern volatile ADC_DMA_Buffer_t adc_dma_buffer[ADC_DMA_BUFFER_SIZE];
 
 #define ADC_DMA1_BUFFER_OFFSET (0)
 #define ADC_DMA2_BUFFER_OFFSET (ADC_DMA1_BUFFER_OFFSET + ADC1_CHANNEL_NUM)
@@ -150,34 +153,34 @@ extern ADC_DMA_Buffer_t adc_dma_buffer[ADC_DMA_BUFFER_SIZE];
 /* 句柄 */
 #define ADC1_HANDLER (&hadc1)
 ...
+#define ADC_USE_INJECTED_VREFINT 1
+#define ADC_VREFINT_HANDLER      ADC1_HANDLER
 
-void CADC_Calibration_Start(void);
-void CADC_Start_DMA(void);
-void CADC_Stop_DMA(void);
+void CADC_Start(void);
+void CADC_Stop(void);
 
 void ADC_IT_Callbacks_Register(ADC_IT_Callbacks_t* adc_it_callbacks);
 
-/* VDDA 实测校准：用片内 VREFINT 反推实际 VDDA，不依赖 3.3V 标称值 */
-extern Float_t VDDA_mv;
-void    CADC_Calibrate_VDDA(void);                    // 由 VREFINT 原始码值算 VDDA（mV）
-Float_t CADC_Calibrate_mv(ADC_DMA_Buffer_t raw);      // 原始码值 -> 引脚电压（mV）
+/* VDDA 实测校准：用注入组的 VREFINT 反推实际 VDDA，不依赖 3.3V 标称值 */
+extern volatile Float_t VDDA_mv;
+extern volatile Float_t adc_calibrated_mv[ADC_DMA_BUFFER_SIZE];
 ```
 
-`ADC_IT_Callbacks_t` 两个成员：`conv_cplt_cbk`、`conv_half_cplt_cbk`，
-未注册会被判空跳过。
+`ADC_IT_Callbacks_t` 两个成员：`regular_conv_cplt_cbk`、`injected_conv_cplt_cbk`，
+未注册会被判空跳过。`adc_calibrated_mv[i]` 与规则组 `adc_dma_buffer[i]`
+一一对应，VDDA 单独放在 `VDDA_mv`。
 
-`VREFINT_RAW_POS` 指定 VREFINT 在本 ADC DMA 缓冲中的下标，默认 0（即
-CubeMX 里把 Vrefint 排在 Rank 1）。`CADC_Calibrate_VDDA` 必须在 DMA 已经
-循环跑起来、缓冲里已有一次完整转换之后调用，之后 `CADC_Calibrate_mv`
-才有意义。
+`CADC_Start` 完成校准、启动规则组 DMA，再启动注入组。注入组完成前
+`VDDA_mv == 0`，校准会跳过，`adc_calibrated_mv` 保持 0。
 
-**CubeMX 侧：连续转换要关掉、触发源选 HRTIM 的 ADC 触发事件，配置项注释在
-`config_adc.h` 顶部。**
+**CubeMX 侧：VREFINT 配在注入组 Rank 1（采样时间给足，如 640.5 cycles），
+规则组只放模拟通道；连续转换要关掉、规则组触发源选 HRTIM 的 ADC 触发 1，
+注入组选 ADC 触发 2。具体配置项注释在 `config_adc.h` 顶部。**
 
 ## 说明：两个 config 头依赖尚未创建的文件
 
-`config_hrtim.h` include 了 `"hrtim.h"`，`config_adc.h` include 了 `"adc.h"`。
-**这两个文件目前还不存在**，仓库里单独编译会停在
+`config_hrtim.h` include 了 `"hrtim.h"`，`config_adc.h` include 了 `"adc.h"` 与 `"stm32g474xx.h"`。
+**这些文件不在仓库里**，仓库里单独编译会停在
 `fatal error: hrtim.h: No such file or directory`。
 
 ## dsp/notch
@@ -219,6 +222,17 @@ void    Lpf_Filter_Init(Lpf_Filter_t* lpf,
                         Float_t out_min, Float_t out_max, Float_t initial_value);
 Float_t Lpf_Filter_Update(Lpf_Filter_t* lpf, Float_t input);
 ```
+
+## dsp/sin_lut
+
+查表法正弦：256 点表 + 线性插值，输入任意角度（rad），输出 `[-1, 1]`。
+最大绝对误差约 `7.5e-5`，比 `sinf` 快，适合每个 PWM 周期都要计算相位的场合。
+
+```c
+Float_t Sin_Lut_Get(Float_t theta);
+```
+
+表在 flash 中（1 KB），无初始化与内部状态，可直接替换 `sinf`。
 
 ## filter/harmonic
 
@@ -339,37 +353,37 @@ Float_t MPPT_Update(MPPT_t* controller, Float_t v_in, Float_t i_in);
 
 输入电压/电流应先经低通滤波，否则功率比较会被噪声翻转。
 
-## control/ac/pr
+## control/ac/qpr
 
 准比例谐振（QPR）控制器。`G(s) = kp + 2*kr*wc*s/(s^2 + 2*wc*s + w0^2)`，谐振频率处
-增益为 `kp + kr`，直流增益为 `kp`。用于交流量闭环——PI 对交流量有稳态误差，PR 没有。
+增益为 `kp + kr`，直流增益为 `kp`。用于交流量闭环——PI 对交流量有稳态误差，QPR 没有。
 
 ```c
-void    PR_Init(PR_t* controller, Float_t kp, Float_t kr,
+void    QPR_Init(QPR_t* controller, Float_t kp, Float_t kr,
                 Float_t resonant_freq, Float_t bandwidth, Float_t sample_freq,
                 Float_t out_min, Float_t out_max, Float_t init_value);
-void    PR_Reset(PR_t* controller, Float_t init_value);
-void    PR_Set_Output(PR_t* controller, Float_t output);
-Float_t PR_Update(PR_t* controller, Float_t now, Float_t target);
+void    QPR_Reset(QPR_t* controller, Float_t init_value);
+void    QPR_Set_Output(QPR_t* controller, Float_t output);
+Float_t QPR_Update(QPR_t* controller, Float_t now, Float_t target);
 ```
 
-`bandwidth` 是半带宽（-3dB 带宽约为其 2 倍），通常取 5~20Hz。系数在 `PR_Init` 内按
-Tustin 离散化一次算好。`PR_Update` 与 `PI_Update` 一致，误差在内部按 `target - now`
+`bandwidth` 是半带宽（-3dB 带宽约为其 2 倍），通常取 5~20Hz。系数在 `QPR_Init` 内按
+Tustin 离散化一次算好。`QPR_Update` 与 `PI_Update` 一致，误差在内部按 `target - now`
 计算。
 
 与 `PI_t` 的设计模式对照：
 
-| 项 | `PI_t` | `PR_t` |
+| 项 | `PI_t` | `QPR_t` |
 |---|---|---|
 | 结构体 | `param` / `_state` / `out` | `param` / `_state` / `out` |
 | `Init` | 带 `init_value` | 带 `init_value` |
 | `Update` 入参 | `(now, target)` | `(now, target)` |
-| `Reset` | `PI_Reset(init_value)` | `PR_Reset(init_value)` |
-| 直接设置输出 | `PI_Set_Output` | `PR_Set_Output` |
+| `Reset` | `PI_Reset(init_value)` | `QPR_Reset(init_value)` |
+| 直接设置输出 | `PI_Set_Output` | `QPR_Set_Output` |
 
-`PI_Set_Output` 设置的是积分状态，下一次输出从它继续；PR 的输出每拍由 `kp*e + r` 重算，
-`PR_Set_Output` 只影响当前 `out`，下一次 `PR_Update` 会覆盖——这是两者唯一的语义差异，
-源于 PR 没有积分输出状态。
+`PI_Set_Output` 设置的是积分状态，下一次输出从它继续；QPR 的输出每拍由 `kp*e + r` 重算，
+`QPR_Set_Output` 只影响当前 `out`，下一次 `QPR_Update` 会覆盖——这是两者唯一的语义差异，
+源于 QPR 没有积分输出状态。
 
 ## control/ac/droop
 
@@ -387,7 +401,7 @@ void Droop_Update(Droop_t* controller, Float_t p, Float_t q);
 ## control/ac/spwm
 
 纯调制器：只做「幅值 + 相位 → 占空比」，不含测量与控制器。闭环由调用方把
-`Sin_Analyzer` 与 `PI` / `PR` 组合起来，并网由 `SPLL` 给相位。模块只依赖 `mbase`。
+`Sin_Analyzer` 与 `PI` / `QPR` 组合起来，并网由 `SPLL` 给相位。模块只依赖 `mbase`。
 
 ```c
 void    SPWM_Init(SPWM_t* controller, Float_t pwm_freq, Float_t target_freq, Float_t amplitude);
@@ -401,7 +415,7 @@ Float_t SPWM_Update(SPWM_t* controller);
 `duty = 0.5 + 0.5 * amplitude * sin(theta)`，输出限幅 `[0.02, 0.98]`。**必须按
 `pwm_freq` 的节奏调用**（PWM 中断里），每次调用推进一个 PWM 周期。
 
-电压闭环（控制器换成 PR 只需替换 `PI_Update` 那一步）：
+电压闭环（控制器换成 QPR 只需替换 `PI_Update` 那一步）：
 
 ```c
 Sin_Analyzer_Update(&analyzer, v);
@@ -426,7 +440,7 @@ if (fabsf(spll.out.u_D) > lock_min_amp &&
 duty = SPWM_Update(&spwm);
 ```
 
-**PI / PR 增益**：控制器输出是**绝对调制比**而非增量，增益量纲是「调制比 / V」。
+**PI / QPR 增益**：控制器输出是**绝对调制比**而非增量，增益量纲是「调制比 / V」。
 `kp` 项作用于 `(e - e_prev)` 本质是微分，而 `Sin_Analyzer` 的窗口是整整一个
 工频周期，测量滞后大。无 LC 滤波的理想对象上 `kp = 0.01`、`ki = 0.02` 会满幅
 振荡，实测可稳定取 `kp = 0.002`、`ki = 0.002`；实际 LC 对象按相位裕度整定。
@@ -550,3 +564,24 @@ VOFA+ 上位机协议。
 #define Vofa_FireWater(format, ...)
 size_t Vofa_JustFloat(Float_t* _data, size_t _num);
 ```
+
+## debug/debug
+
+高速调试输出：环形缓冲区 + UART DMA，写路径只做 `memcpy`，不等待串口。
+无结构体、无 Init；串口与缓冲区大小用宏配置，状态全部 `static` 在 `debug.c` 里。
+
+```c
+#define DEBUG_UART_ADDR     (&huart5)   // 发送用串口
+#define DEBUG_BUFFER_SIZE   4096u       // >= 8 的 2 的幂
+
+bool     Debug_Write(const void* data, uint16_t len);
+bool     Debug_JustFloat(const Float_t* data, size_t num);
+uint16_t Debug_Available(void);
+uint32_t Debug_Dropped(void);
+bool     Debug_Flush(void);
+```
+
+`Debug_Write` 只写入缓冲区（返回值表示是否全部写入）；主循环每圈调用一次 `Debug_Flush`，
+它自己检查 UART 状态，DMA 发完自动回收并续发，不需要写任何 HAL 回调。
+缓冲区满时只写剩余空间，丢弃字节数由 `Debug_Dropped()` 查询。
+`Debug_JustFloat` 直接发 VOFA+ JustFloat 帧（数据 + `00 00 80 7F` 帧尾），空间不足整帧时整体丢弃并返回 `false`。

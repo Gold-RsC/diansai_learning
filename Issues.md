@@ -11,8 +11,8 @@
 累加器一旦被截断递推就错了：输入越出 `[out_min, out_max]` 后滤波器卡在限幅值不恢复。
 把累加量挪进 `_state` 单独存，`out` 只做对外输出。
 
-## 2. driver 缺 CubeMX 生成的两个头文件
+## 2. driver / print_adapt 缺外部生成的头文件
 
-`template/driver/hrtim/config_hrtim.h` 要 `hrtim.h`、`template/driver/adc/config_adc.h` 要 `adc.h`，
-两个文件都不在仓库里，单独编译直接停在 fatal error。
-补一份最小声明（句柄 `hhrtim1` / `hadc1..5` + 用到的枚举）即可自洽。
+`config_hrtim.h` 要 `hrtim.h`、`config_adc.h` 要 `adc.h` 与 `stm32g474xx.h`、`print_adapt.h` 要 `usart.h`，
+这些文件不在仓库里，单独编译直接停在 fatal error，牵连 `config_hrtim.c`、`config_adc.c`、`dcdc.c`、`print_adapt.c`、`vofa.c`。
+补一份最小声明（句柄 `hhrtim1` / `hadc1..5` / `huart5` + 用到的枚举）即可自洽。
