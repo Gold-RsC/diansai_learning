@@ -190,6 +190,6 @@ void SPLL_1Ph_Sogi_Update(SPLL_1ph_Sogi_t* analyzer, Float_t ac_voltage)
     }
 
     // 计算相位角的正弦和余弦值，供下一次 Park 变换使用
-    analyzer->out.sine   = Sin_Lut_Get_Normalized(analyzer->out.theta);
-    analyzer->out.cosine = Sin_Lut_Get_Normalized(analyzer->out.theta + 0.5f * MATH_PI);
+    analyzer->out.sine   = Sin_Lut_Get(analyzer->out.theta);
+    analyzer->out.cosine = Sin_Lut_Get(analyzer->out.theta + 0.5f * MATH_PI);
 }

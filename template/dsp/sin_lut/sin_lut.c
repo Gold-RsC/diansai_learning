@@ -72,8 +72,14 @@ static const Float_t sin_table[SIN_LUT_SIZE] = {
     -0.098017140f, -0.085797312f, -0.073564564f, -0.061320736f, -0.049067674f, -0.036807223f, -0.024541229f, -0.012271538f,
 };
 
-static Float_t Sin_Lut_Lookup(Float_t theta) {
-    /* 表索引 + 小数部分，线性插值；theta 已归一化到 [0, 2π) */
+Float_t Sin_Lut_Get(Float_t theta) {
+    /* 归一化到 [0, 2π) */
+    theta = fmodf(theta, 2.0f * MATH_PI);
+    if (theta < 0.0f) {
+        theta += 2.0f * MATH_PI;
+    }
+
+    /* 表索引 + 小数部分，线性插值 */
     Float_t pos  = theta * SIN_LUT_SCALE;
     uint32_t idx = (uint32_t)pos;
     Float_t frac = pos - (Float_t)idx;
@@ -82,26 +88,4 @@ static Float_t Sin_Lut_Lookup(Float_t theta) {
     Float_t y1 = sin_table[(idx + 1u) & SIN_LUT_MASK];
 
     return y0 + (y1 - y0) * frac;
-}
-
-Float_t Sin_Lut_Get(Float_t theta) {
-    /* 归一化到 [0, 2π) */
-    theta = fmodf(theta, 2.0f * MATH_PI);
-    if (theta < 0.0f) {
-        theta += 2.0f * MATH_PI;
-    }
-
-    return Sin_Lut_Lookup(theta);
-}
-
-Float_t Sin_Lut_Get_Normalized(Float_t theta) {
-    /* 调用方已保证 theta 大致在 [0, 2π)，只做一次廉价回绕 */
-    if (theta >= 2.0f * MATH_PI) {
-        theta -= 2.0f * MATH_PI;
-    }
-    else if (theta < 0.0f) {
-        theta += 2.0f * MATH_PI;
-    }
-
-    return Sin_Lut_Lookup(theta);
 }

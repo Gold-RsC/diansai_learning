@@ -42,7 +42,7 @@ void SPWM_Set_Phase(SPWM_t* controller, Float_t theta) {
 }
 
 Float_t SPWM_Update(SPWM_t* controller) {
-    Float_t duty = 0.5f + 0.5f * controller->_state.amplitude * Sin_Lut_Get_Normalized(controller->_state.theta);
+    Float_t duty = 0.5f + 0.5f * controller->_state.amplitude * Sin_Lut_Get(controller->_state.theta);
 
     controller->out.duty  = clamp(duty, SPWM_DUTY_MIN, SPWM_DUTY_MAX);
     controller->out.theta = controller->_state.theta;
