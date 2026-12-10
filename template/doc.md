@@ -230,11 +230,7 @@ Float_t Lpf_Filter_Update(Lpf_Filter_t* lpf, Float_t input);
 
 ```c
 Float_t Sin_Lut_Get(Float_t theta);
-Float_t Sin_Lut_Get_Normalized(Float_t theta);
 ```
-
-`Sin_Lut_Get` 内部用 `fmodf` 归一化；`Sin_Lut_Get_Normalized` 省去 `fmodf`，
-只做一次廉价回绕，适合相位本来就在 `[0, 2π)` 的场合（SPWM/SPLL 用这个）。
 
 表在 flash 中（1 KB），无初始化与内部状态，可直接替换 `sinf`。
 

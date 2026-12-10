@@ -107,7 +107,7 @@ done
 
 **`sin_analyzer.h` 与 `power_meter.h` 依赖 `template/measure/ac/spll` 在 include 路径上**（内部嵌 `SPLL_1ph_Sogi_t` 做相位跟踪/正交分解），同理，上面的 `-I` 已包含。
 
-**`spwm.c` 与 `spll_1ph_sogi.c` 依赖 `template/dsp/sin_lut` 在 include 路径上**（内部用 `Sin_Lut_Get_Normalized` 算正弦/余弦），上面的 `-I` 已包含。
+**`spwm.c` 与 `spll_1ph_sogi.c` 依赖 `template/dsp/sin_lut` 在 include 路径上**（内部用 `Sin_Lut_Get` 算正弦/余弦），上面的 `-I` 已包含。
 
 ## 问题记录：写进 `Issues.md`
 
