@@ -419,11 +419,10 @@ Float_t SPWM_Update(SPWM_t* controller);
 
 ```c
 Sin_Analyzer_Update(&analyzer, v);
-if (analyzer.out.data_ready) {
+if (Sin_Analyzer_Data_Ready(&analyzer)) {
     if (analyzer.out.locked) {
         SPWM_Set_Amplitude(&spwm, PI_Update(&pi, analyzer.out.rms, target_rms));
     }
-    analyzer.out.data_ready = false;
 }
 duty = SPWM_Update(&spwm);
 ```
@@ -451,15 +450,20 @@ duty = SPWM_Update(&spwm);
 
 ## measure/dc/dc_meter
 
-直流量测量：窗口内平均值与纹波峰峰值。窗口应覆盖整数个开关周期。
+直流量测量：窗口内平均值与纹波峰峰值。有限窗口应覆盖整数个开关周期；
+`window_size == 0` 为无限窗口，每个采样点都更新，不再周期清零。
+平均值用递推平均计算，不累加大数，长时间运行不会溢出。
 
 ```c
-void    Dc_Meter_Init(Dc_Meter_t* analyzer, uint32_t window_size);
-void    Dc_Meter_Reset(Dc_Meter_t* analyzer);
-Float_t Dc_Meter_Update(Dc_Meter_t* analyzer, Float_t sample);
+void    DC_Meter_Init(DC_Meter_t* analyzer, uint32_t window_size);
+void    DC_Meter_Reset(DC_Meter_t* analyzer);
+Float_t DC_Meter_Update(DC_Meter_t* analyzer, Float_t sample);
+bool    DC_Meter_Data_Ready(DC_Meter_t* analyzer);
 ```
 
-结果在 `out.average` / `out.ripple`，`out.ready` 为单拍脉冲。
+结果在 `out.average` / `out.ripple` / `out.min_value` / `out.max_value`。
+`trigger.data_ready` 表示有新结果；调用 `DC_Meter_Data_Ready()` 会检查并清除它，
+返回 `true` 表示本次读到了新结果。有限窗口每 `window_size` 点更新一次，无限窗口每个点都更新。
 
 ## measure/ac/sin_analyzer
 
@@ -470,6 +474,7 @@ void Sin_Analyzer_Init(Sin_Analyzer_t* analyzer, Float_t measure_freq,
                        Float_t min_freq, Float_t max_freq, Float_t zcd_threshold);
 void Sin_Analyzer_Reset(Sin_Analyzer_t* analyzer);
 void Sin_Analyzer_Update(Sin_Analyzer_t* analyzer, Float_t sample);
+bool Sin_Analyzer_Data_Ready(Sin_Analyzer_t* analyzer);
 ```
 
 内部嵌入 `SPLL_1ph_Sogi_t`，只用它的 SOGI 正交分量（α/β）：`out.rms` 取 αβ 平方和
@@ -488,8 +493,9 @@ void Sin_Analyzer_Update(Sin_Analyzer_t* analyzer, Float_t sample);
 | `dc_offset` | 输入直流分量（整周期平均） |
 | `theta` | 基波相位，`[0, 2π)`，每采样点由 `atan2(α, -β)` 更新，可直接用作 SPWM 调制相位 |
 | `freq` | 跟踪频率，块平均 |
-| `data_ready` | 电平式，每个基波周期置位一次，由消费者清零且只能有一个消费者 |
-| `locked` | 输出是否可信（频率在范围内且幅值过门限）；与 `data_ready` 的区别是它是持续状态 |
+| `locked` | 输出是否可信（频率在范围内且幅值过门限） |
+
+`trigger.data_ready` 用 `Sin_Analyzer_Data_Ready()` 检查并清除，每个基波周期只返回一次 `true`。
 
 `sin_analyzer` 依赖 `measure/ac/spll`，集成时 spll 目录必须在 include 路径上。
 SOGI 系数按额定频率（`GRID_FREQUENCY` 限幅到 `[min_freq, max_freq]`）整定：额定频率附近
