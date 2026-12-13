@@ -512,12 +512,14 @@ void Power_Meter_Init(Power_Meter_t* meter, Float_t sample_freq,
                       Float_t min_freq, Float_t max_freq);
 void Power_Meter_Reset(Power_Meter_t* meter);
 void Power_Meter_Update(Power_Meter_t* meter, Float_t voltage_sample, Float_t current_sample);
+bool Power_Meter_Data_Ready(Power_Meter_t* meter);
 ```
 
 `p = vα·iα + vβ·iβ`、`q = vβ·iα - vα·iβ` 在周期内平均后乘 0.5 换算到有效值口径；
 `out.reactive_power` 以**感性为正**。`out.rms_voltage` / `out.rms_current` 为基波有效值，
-`out.power_factor = P/S`。`data_ready` 为电平式，每个电压基波周期置位一次；`locked` 语义
-与 `sin_analyzer` 相同。同样依赖 `measure/ac/spll`，SOGI 按额定频率整定。
+`out.power_factor = P/S`。每个电压基波周期 `trigger.data_ready` 置位一次，
+用 `Power_Meter_Data_Ready()` 检查并清除；`locked` 仍在 `out` 中，语义与 `sin_analyzer` 相同。
+同样依赖 `measure/ac/spll`，SOGI 按额定频率整定。
 
 ## measure/ac/spll
 
@@ -542,14 +544,15 @@ void SPLL_1Ph_Sogi_Coeff_Calc(SPLL_1ph_Sogi_t* analyzer);
 总谐波畸变率。窗口固定取一个基波周期 `N = fs/f0`，各次谐波自动落在整数 bin。
 
 ```c
-void    Thd_Init(Thd_t* analyzer, Float_t sample_freq, Float_t fundamental_freq,
+void    THD_Init(THD_t* analyzer, Float_t sample_freq, Float_t fundamental_freq,
                  uint8_t max_order);
-void    Thd_Reset(Thd_t* analyzer);
-Float_t Thd_Update(Thd_t* analyzer, Float_t sample);
+void    THD_Reset(THD_t* analyzer);
+Float_t THD_Update(THD_t* analyzer, Float_t sample);
+bool    THD_Data_Ready(THD_t* analyzer);
 ```
 
 结果在 `out.fundamental` / `out.thd`（小数，0.05 表示 5%）。
-最高分析 `THD_MAX_ORDER` 次。
+`trigger.data_ready` 用 `THD_Data_Ready()` 检查并清除。最高分析 `THD_MAX_ORDER` 次。
 
 ## debug/print_adapt
 
