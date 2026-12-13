@@ -18,11 +18,30 @@
 
 void Sin_Analyzer_Init(
     Sin_Analyzer_t* analyzer, Float_t measure_freq, Float_t min_freq, Float_t max_freq, Float_t zcd_threshold) {
-    memset(analyzer, 0, sizeof(*analyzer));
     analyzer->param.measure_freq  = measure_freq;
     analyzer->param.min_freq      = min_freq;
     analyzer->param.max_freq      = max_freq;
     analyzer->param.zcd_threshold = zcd_threshold;
+
+    analyzer->out.rms       = 0.0f;
+    analyzer->out.freq      = 0.0f;
+    analyzer->out.amplitude = 0.0f;
+    analyzer->out.theta     = 0.0f;
+    analyzer->out.rms_total = 0.0f;
+    analyzer->out.dc_offset = 0.0f;
+    analyzer->out.locked    = false;
+
+    analyzer->_state.alpha_prev   = 0.0f;
+    analyzer->_state.amp_sq_sum   = 0.0f;
+    analyzer->_state.sq_sum       = 0.0f;
+    analyzer->_state.dc_sum       = 0.0f;
+    analyzer->_state.freq_sum     = 0.0f;
+    analyzer->_state.sample_count = 0;
+    analyzer->_state.freq_cycles  = 0;
+    analyzer->_state.cycle_count  = 0;
+    analyzer->_state.freq_valid   = false;
+
+    analyzer->trigger.data_ready = false;
 
     /* 额定频率取工频并限幅到调用方给定范围，作为 PLL 初始频率与频率块平均初值 */
     Float_t grid_freq = clamp(GRID_FREQUENCY, min_freq, max_freq);

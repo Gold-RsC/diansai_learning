@@ -7,9 +7,6 @@ void SPLL_1Ph_Sogi_Init(SPLL_1ph_Sogi_t* analyzer,
                         Float_t omega_n,
                         Float_t zeta)
 {
-    // 清零整个结构体，避免未初始化数据干扰
-    memset(analyzer, 0, sizeof(SPLL_1ph_Sogi_t));
-
     // 保存用户配置参数
     analyzer->param.grid_freq = grid_freq;
     analyzer->param.isr_freq  = isr_freq;
@@ -21,6 +18,9 @@ void SPLL_1Ph_Sogi_Init(SPLL_1ph_Sogi_t* analyzer,
 
     // 计算 SOGI 与环路滤波器内部系数
     SPLL_1Ph_Sogi_Coeff_Calc(analyzer);
+
+    // 清零历史缓冲区与输出
+    SPLL_1Ph_Sogi_Reset(analyzer);
 }
 
 void SPLL_1Ph_Sogi_Reset(SPLL_1ph_Sogi_t* analyzer)

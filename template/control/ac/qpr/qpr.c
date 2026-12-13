@@ -9,8 +9,6 @@ void QPR_Init(QPR_t* controller,
              Float_t out_min,
              Float_t out_max,
              Float_t init_value) {
-    memset(controller, 0, sizeof(*controller));
-
     controller->param.kp = kp;
     controller->param.kr = kr;
 

@@ -14,10 +14,31 @@
 #define POWER_METER_MIN_AMP 1e-6f
 
 void Power_Meter_Init(Power_Meter_t* meter, Float_t sample_freq, Float_t min_freq, Float_t max_freq) {
-    memset(meter, 0, sizeof(*meter));
     meter->param.sample_freq = sample_freq;
     meter->param.min_freq    = min_freq;
     meter->param.max_freq    = max_freq;
+
+    meter->_state.alpha_prev   = 0.0f;
+    meter->_state.p_sum        = 0.0f;
+    meter->_state.q_sum        = 0.0f;
+    meter->_state.v_sq_sum     = 0.0f;
+    meter->_state.i_sq_sum     = 0.0f;
+    meter->_state.freq_sum     = 0.0f;
+    meter->_state.sample_count = 0;
+    meter->_state.freq_cycles  = 0;
+    meter->_state.cycle_count  = 0;
+    meter->_state.freq_valid   = false;
+
+    meter->out.active_power   = 0.0f;
+    meter->out.reactive_power = 0.0f;
+    meter->out.apparent_power = 0.0f;
+    meter->out.power_factor   = 0.0f;
+    meter->out.rms_voltage    = 0.0f;
+    meter->out.rms_current    = 0.0f;
+    meter->out.freq           = 0.0f;
+    meter->out.locked         = false;
+
+    meter->trigger.data_ready = false;
 
     /* 额定频率取工频并限幅到调用方给定范围 */
     Float_t grid_freq = clamp(GRID_FREQUENCY, min_freq, max_freq);

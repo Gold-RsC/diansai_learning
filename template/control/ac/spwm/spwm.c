@@ -6,7 +6,6 @@
 #define SPWM_AMPLITUDE_MAX 1.0f
 
 void SPWM_Init(SPWM_t* controller, Float_t pwm_freq, Float_t target_freq, Float_t amplitude) {
-    memset(controller, 0, sizeof(*controller));
     controller->param.pwm_freq    = pwm_freq;
     controller->param.target_freq = target_freq;
 
