@@ -8,7 +8,7 @@
  * @brief 最高分析次数
  *
  * @details THD 内部为 1 ~ THD_MAX_ORDER 次各建一个 Goertzel 单元，
- *          修改此宏会改变 Thd_t 的体积（每增加一次约多 40 字节）。
+ *          修改此宏会改变 THD_t 的体积（每增加一次约多 40 字节）。
  */
 #define THD_MAX_ORDER 15
 
@@ -40,13 +40,15 @@ typedef struct {
     } _state;
 
     struct {
+        bool data_ready;  // 有新结果，由 THD_Data_Ready() 检查并清除
+    } trigger;
+
+    struct {
         Float_t fundamental;  // 基波幅值
         Float_t thd;          // 总谐波畸变率，小数
-
-        bool ready;  // 本拍是否产出新结果（单拍脉冲）
     } out;
 
-} Thd_t;
+} THD_t;
 
 /**
  * @brief 初始化总谐波畸变率测量
@@ -59,7 +61,7 @@ typedef struct {
  * @note 窗口长度由 sample_freq / fundamental_freq 自动算出，无需指定。
  *       需保证 max_order * fundamental_freq < sample_freq / 2。
  */
-void Thd_Init(Thd_t* analyzer, Float_t sample_freq, Float_t fundamental_freq, uint8_t max_order);
+void THD_Init(THD_t* analyzer, Float_t sample_freq, Float_t fundamental_freq, uint8_t max_order);
 
 /**
  * @brief 复位总谐波畸变率测量
@@ -68,7 +70,7 @@ void Thd_Init(Thd_t* analyzer, Float_t sample_freq, Float_t fundamental_freq, ui
  *
  * @note 清空全部 Goertzel 单元的累加状态，重新开始一个窗口。
  */
-void Thd_Reset(Thd_t* analyzer);
+void THD_Reset(THD_t* analyzer);
 
 /**
  * @brief 更新总谐波畸变率测量状态
@@ -78,8 +80,19 @@ void Thd_Reset(Thd_t* analyzer);
  * @return Float_t 最新一次的 THD
  *
  * @note 需以 sample_freq 指定的周期逐点调用。每满一个基波周期，
- *       out.fundamental / out.thd 更新一次，同时 out.ready 置位一拍。
+ *       out.fundamental / out.thd 更新一次，同时 trigger.data_ready 置位；
+ *       用 THD_Data_Ready() 检查并清除。
  */
-Float_t Thd_Update(Thd_t* analyzer, Float_t sample);
+Float_t THD_Update(THD_t* analyzer, Float_t sample);
+
+/**
+ * @brief 检查并清除 data_ready
+ *
+ * @param analyzer 总谐波畸变率结构体指针
+ * @return true 有新结果（本次调用已清除标志）；false 没有新结果
+ *
+ * @note 推荐用它替代直接读写 trigger.data_ready。
+ */
+bool THD_Data_Ready(THD_t* analyzer);
 
 #endif

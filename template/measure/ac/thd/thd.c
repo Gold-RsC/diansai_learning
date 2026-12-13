@@ -1,6 +1,6 @@
 #include "thd.h"
 
-void Thd_Init(Thd_t* analyzer, Float_t sample_freq, Float_t fundamental_freq, uint8_t max_order) {
+void THD_Init(THD_t* analyzer, Float_t sample_freq, Float_t fundamental_freq, uint8_t max_order) {
     analyzer->param.sample_freq      = sample_freq;
     analyzer->param.fundamental_freq = fundamental_freq;
     analyzer->param.window_size      = (uint32_t)(sample_freq / fundamental_freq);
@@ -11,22 +11,20 @@ void Thd_Init(Thd_t* analyzer, Float_t sample_freq, Float_t fundamental_freq, ui
         Goertzel_Init(&analyzer->_state.gz[h], sample_freq, fundamental_freq * (Float_t)h, analyzer->param.window_size);
     }
 
-    Thd_Reset(analyzer);
+    THD_Reset(analyzer);
 }
 
-void Thd_Reset(Thd_t* analyzer) {
+void THD_Reset(THD_t* analyzer) {
     for (uint8_t h = 1; h <= THD_MAX_ORDER; h++) {
         Goertzel_Reset(&analyzer->_state.gz[h]);
     }
 
-    analyzer->out.fundamental = 0.0f;
-    analyzer->out.thd         = 0.0f;
-    analyzer->out.ready       = false;
+    analyzer->out.fundamental    = 0.0f;
+    analyzer->out.thd            = 0.0f;
+    analyzer->trigger.data_ready = false;
 }
 
-Float_t Thd_Update(Thd_t* analyzer, Float_t sample) {
-    analyzer->out.ready = false;
-
+Float_t THD_Update(THD_t* analyzer, Float_t sample) {
     for (uint8_t h = 1; h <= analyzer->param.max_order; h++) {
         Goertzel_Update(&analyzer->_state.gz[h], sample);
     }
@@ -39,10 +37,20 @@ Float_t Thd_Update(Thd_t* analyzer, Float_t sample) {
         }
 
         analyzer->out.fundamental = analyzer->_state.gz[1].out.magnitude;
-        analyzer->out.thd = (analyzer->out.fundamental > 1e-9f) ? sqrtf(sum_square) / analyzer->out.fundamental : 0.0f;
+        analyzer->out.thd =
+            (analyzer->out.fundamental > 1e-9f) ? sqrtf(sum_square) / analyzer->out.fundamental : 0.0f;
 
-        analyzer->out.ready = true;
+        analyzer->trigger.data_ready = true;
     }
 
     return analyzer->out.thd;
+}
+
+bool THD_Data_Ready(THD_t* analyzer) {
+    if (analyzer->trigger.data_ready) {
+        analyzer->trigger.data_ready = false;
+        return true;
+    }
+
+    return false;
 }
