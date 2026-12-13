@@ -268,19 +268,47 @@ Float_t Sliding_Filter_Update(Sliding_Filter_t* filter, Float_t measurement);
 
 ## control/common/pid
 
-增量式 PI 控制器。增量式的状态就是被限幅的输出，**本身不会积分饱和**。
-`PI_Reset` 用于启动与故障恢复，`PI_Set_Output` 供多环无扰切换。
+P / PI / PD / PID 控制器族。P 是位置式，PI/PD/PID 是增量式；增量式的状态就是
+被限幅的输出，**本身不会积分饱和**。PD/PID 的 D 项用误差（或测量值）的二阶差分，
+不除以 `dt`；前两拍 D 为 0。
 
 ```c
+void    P_Init(P_t* controller, Float_t kp, Float_t out_min, Float_t out_max,
+               Float_t init_value);
+Float_t P_Update(P_t* controller, Float_t now, Float_t target);
+void    P_Reset(P_t* controller, Float_t init_value);
+
 void    PI_Init(PI_t* controller, Float_t kp, Float_t ki, Float_t out_min, Float_t out_max,
                 Float_t init_value);
 Float_t PI_Update(PI_t* controller, Float_t now, Float_t target);
 void    PI_Reset(PI_t* controller, Float_t init_value);
 void    PI_Set_Output(PI_t* controller, Float_t output);
+
+void    PD_Init(PD_t* controller, Float_t kp, Float_t kd,
+                Float_t out_min, Float_t out_max, Float_t init_value);
+Float_t PD_Update(PD_t* controller, Float_t now, Float_t target);
+void    PD_Reset(PD_t* controller, Float_t init_value);
+void    PD_Set_Output(PD_t* controller, Float_t output);
+
+void    PID_Init(PID_t* controller, Float_t kp, Float_t ki, Float_t kd,
+                 Float_t out_min, Float_t out_max, Float_t init_value);
+Float_t PID_Update(PID_t* controller, Float_t now, Float_t target);
+void    PID_Reset(PID_t* controller, Float_t init_value);
+void    PID_Set_Output(PID_t* controller, Float_t output);
 ```
 
-`init_value` 是输出初值，也是 `PI_Reset` 的复位值。增量式的 `out` 是累加器，
-从 0 起会有一段爬升过程；有前馈时把工作点占空比传进来，可以省掉这段暂态。
+- P：`out = clamp(kp * (target - now), ...)`，无内部状态；
+- PI：`Δu = kp·Δe + ki·e`；
+- PD：`Δu = kp·Δe + kd·(e[n] - 2e[n-1] + e[n-2])`，D 只对误差做二阶差分；
+- PID：`Δu = kp·Δe + ki·e + kd·D`，D 对误差 `e` 做二阶差分。
+
+`kd` 是离散二阶差分增益，已经把采样周期吸收进去；采样率改变时需要重新整定。
+`ki` 仍按每次 Update 累加、不乘 `dt`。`init_value` 是输出初值，也是 `Reset` 的复位值。
+增量式的 `out` 从 0 起会有一段爬升过程；有前馈时把工作点直接传给输出，可以省掉这段暂态。
+
+simulation 里的实现用 `de/dt` 再乘 `kd`，并带 `tf` 一阶低通，还支持对测量值微分；
+本模板按离散二阶差分实现，不使用 `dt` 和 `tf`，D 固定对误差，所以两者的 `kd` 数值不能直接照搬。
+simulation 的可选前馈输入也暂未加入，本模板保持与原 PI 一样的两输入接口。
 
 ## control/common/soft_start
 
