@@ -15,6 +15,10 @@ typedef float Float_t;
 #define MATH_PI 3.1415926f
 #endif
 
+#ifndef MATH_SQRT2
+#define MATH_SQRT2 1.41421356f
+#endif
+
 #ifndef GRID_FREQUENCY
 #define GRID_FREQUENCY 50.0f
 #endif
@@ -39,5 +43,10 @@ typedef float Float_t;
 #define diff(x, y) fabsf((x) - (y))
 #endif
 
+typedef struct {
+    float voltage;
+    float current;
+    float power;
+} Power_t;
 
 #endif
