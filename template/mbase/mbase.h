@@ -44,9 +44,9 @@ typedef float Float_t;
 #endif
 
 typedef struct {
-    float voltage;
-    float current;
-    float power;
+    Float_t voltage;
+    Float_t current;
+    Float_t power;
 } Power_t;
 
 #endif
