@@ -48,8 +48,8 @@ void SPLL_1Ph_SOGI_Coeff_Calc(SPLL_1ph_SOGI_t* analyzer)
     // 环路滤波器整定：二阶系统，误差已按幅值归一化
     // kp = 2*zeta*omega_n/(2*pi)，ki = omega_n^2/(2*pi)
     // 离散形式 Ylf(z) = (b0 + b1*z^-1)/(1 - z^-1)，其中 b0 = kp + ki*Ts，b1 = -kp
-    Float_t kp = 2.0f * analyzer->param.zeta * analyzer->param.omega_n / (2.0f * MATH_PI);
-    Float_t ki = analyzer->param.omega_n * analyzer->param.omega_n / (2.0f * MATH_PI);
+    Float_t kp = 2.0f * analyzer->param.zeta * analyzer->param.omega_n / (MATH_2PI);
+    Float_t ki = analyzer->param.omega_n * analyzer->param.omega_n / (MATH_2PI);
 
     analyzer->_state.lpf_b0 = kp + ki * analyzer->_state.delta_t;
     analyzer->_state.lpf_b1 = -kp;
@@ -107,17 +107,17 @@ void SPLL_1Ph_SOGI_Update(SPLL_1ph_SOGI_t* analyzer, Float_t ac_voltage)
     analyzer->out.fo = analyzer->param.grid_freq + analyzer->_state.ylf[0];
 
     // 相位角积分：θ[n] = θ[n-1] + 2π * fo * Ts
-    analyzer->out.theta += analyzer->out.fo * analyzer->_state.delta_t * 2.0f * MATH_PI;
+    analyzer->out.theta += analyzer->out.fo * analyzer->_state.delta_t * MATH_2PI;
 
     // 相位角限幅：保持在 [0, 2π) 范围内
-    if (analyzer->out.theta >= 2.0f * MATH_PI) {
-        analyzer->out.theta -= 2.0f * MATH_PI;
+    if (analyzer->out.theta >= MATH_2PI) {
+        analyzer->out.theta -= MATH_2PI;
     }
 
     // 计算相位角的正弦和余弦值，供下一次 Park 变换使用
     Float_t theta_cos = analyzer->out.theta + 0.5f * MATH_PI;
-    if (theta_cos >= 2.0f * MATH_PI) {
-        theta_cos -= 2.0f * MATH_PI;
+    if (theta_cos >= MATH_2PI) {
+        theta_cos -= MATH_2PI;
     }
 
     analyzer->out.sine   = Sin_Lut_Get(analyzer->out.theta);

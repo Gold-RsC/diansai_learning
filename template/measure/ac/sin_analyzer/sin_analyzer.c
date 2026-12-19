@@ -68,7 +68,7 @@ void Sin_Analyzer_Update(Sin_Analyzer_t* analyzer, Float_t sample) {
     if (mag_sq > SIN_ANALYZER_MIN_MAG_SQ) {
         Float_t theta = Atan2_Fast(alpha, -beta);
         if (theta < 0.0f) {
-            theta += 2.0f * MATH_PI;
+            theta += MATH_2PI;
         }
         analyzer->out.theta = theta;
     }

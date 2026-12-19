@@ -14,7 +14,7 @@ void Notch_Filter_Init(Notch_Filter_t* filter,
                        Float_t sample_freq,
                        Float_t q,
                        Float_t initial_value) {
-    Float_t w0     = 2.0f * MATH_PI * freq / sample_freq;
+    Float_t w0     = MATH_2PI * freq / sample_freq;
     Float_t alpha  = sinf(w0) / (2.0f * q);
     Float_t inv_a0 = 1.0f / (1.0f + alpha);
     Float_t b1     = -2.0f * cosf(w0) * inv_a0;

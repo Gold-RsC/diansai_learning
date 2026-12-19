@@ -87,6 +87,7 @@ debug/          调试输出与上位机
 ```c
 Float_t             等价于 float
 MATH_PI             3.1415926f
+MATH_2PI            (2.0f * MATH_PI)
 GRID_FREQUENCY      50.0f
 
 min(x, y)           (x) < (y) ? (x) : (y)

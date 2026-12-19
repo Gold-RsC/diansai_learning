@@ -6,7 +6,7 @@ void Goertzel_Init(Goertzel_t* goertzel, Float_t sample_freq, Float_t target_fre
     goertzel->param.target_freq = target_freq;
     goertzel->param.window_size = window_size;
 
-    goertzel->_state.w         = 2.0f * MATH_PI * target_freq / sample_freq;
+    goertzel->_state.w         = MATH_2PI * target_freq / sample_freq;
     goertzel->_state.sin_w     = sinf(goertzel->_state.w);
     goertzel->_state.cos_w     = cosf(goertzel->_state.w);
     goertzel->_state.coeff     = 2.0f * goertzel->_state.cos_w;

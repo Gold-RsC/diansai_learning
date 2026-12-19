@@ -26,7 +26,7 @@ void SOGI_Reset(SOGI_t* sogi) {
 }
 
 static void SOGI_Coeff_Calc(SOGI_t* sogi) {
-    Float_t wn      = sogi->param.grid_freq * 2.0f * MATH_PI;
+    Float_t wn      = sogi->param.grid_freq * MATH_2PI;
     Float_t delta_t = 1.0f / sogi->param.sample_freq;
 
     Float_t x    = wn * delta_t;

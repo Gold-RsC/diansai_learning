@@ -2,7 +2,7 @@
 
 #define SIN_LUT_SIZE 512u
 #define SIN_LUT_MASK (SIN_LUT_SIZE - 1u)
-#define SIN_LUT_SCALE (SIN_LUT_SIZE / (2.0f * MATH_PI))
+#define SIN_LUT_SCALE (SIN_LUT_SIZE / MATH_2PI)
 
 /* sin(2¶– °§ i / 512)£¨i = 0..511 */
 static const Float_t sin_table[SIN_LUT_SIZE] = {
@@ -74,12 +74,10 @@ static const Float_t sin_table[SIN_LUT_SIZE] = {
 
 Float_t Sin_Lut_Get(Float_t theta) {
     /* πÈ“ªªØµΩ [0, 2¶–) */
-    const Float_t two_pi = 2.0f * MATH_PI;
-
-    if (theta < 0.0f || theta >= two_pi) {
-        theta = fmodf(theta, two_pi);
+    if (theta < 0.0f || theta >= MATH_2PI) {
+        theta = fmodf(theta, MATH_2PI);
         if (theta < 0.0f) {
-            theta += two_pi;
+            theta += MATH_2PI;
         }
     }
 

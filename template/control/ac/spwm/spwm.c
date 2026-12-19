@@ -10,7 +10,7 @@ void SPWM_Init(SPWM_t* controller, Float_t pwm_freq, Float_t target_freq, Float_
     controller->param.target_freq = target_freq;
 
     controller->_state.theta     = 0.0f;
-    controller->_state.delta     = 2.0f * MATH_PI * target_freq / pwm_freq;
+    controller->_state.delta     = MATH_2PI * target_freq / pwm_freq;
     controller->_state.amplitude = clamp(amplitude, 0.0f, SPWM_AMPLITUDE_MAX);
 
     controller->out.duty  = 0.5f;
@@ -29,16 +29,14 @@ void SPWM_Set_Amplitude(SPWM_t* controller, Float_t amplitude) {
 
 void SPWM_Set_Frequency(SPWM_t* controller, Float_t freq) {
     controller->param.target_freq = freq;
-    controller->_state.delta      = 2.0f * MATH_PI * freq / controller->param.pwm_freq;
+    controller->_state.delta      = MATH_2PI * freq / controller->param.pwm_freq;
 }
 
 void SPWM_Set_Phase(SPWM_t* controller, Float_t theta) {
-    const Float_t two_pi = 2.0f * MATH_PI;
-
-    if (theta < 0.0f || theta >= two_pi) {
-        theta = fmodf(theta, two_pi);
+    if (theta < 0.0f || theta >= MATH_2PI) {
+        theta = fmodf(theta, MATH_2PI);
         if (theta < 0.0f) {
-            theta += two_pi;
+            theta += MATH_2PI;
         }
     }
     controller->_state.theta = theta;
@@ -52,8 +50,8 @@ Float_t SPWM_Update(SPWM_t* controller) {
 
     /* 相位推进并回绕，避免 fmodf 的额外开销（delta 必须小于 2π） */
     controller->_state.theta += controller->_state.delta;
-    if (controller->_state.theta >= 2.0f * MATH_PI) {
-        controller->_state.theta -= 2.0f * MATH_PI;
+    if (controller->_state.theta >= MATH_2PI) {
+        controller->_state.theta -= MATH_2PI;
     }
 
     return controller->out.duty;

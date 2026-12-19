@@ -12,8 +12,8 @@ void QPR_Init(QPR_t* controller,
     controller->param.kp = kp;
     controller->param.kr = kr;
 
-    controller->param.w0 = 2.0f * MATH_PI * resonant_freq;
-    controller->param.wc = 2.0f * MATH_PI * bandwidth;
+    controller->param.w0 = MATH_2PI * resonant_freq;
+    controller->param.wc = MATH_2PI * bandwidth;
 
     controller->param.out_min = out_min;
     controller->param.out_max = out_max;

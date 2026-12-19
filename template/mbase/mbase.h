@@ -15,6 +15,10 @@ typedef float Float_t;
 #define MATH_PI 3.1415926f
 #endif
 
+#ifndef MATH_2PI
+#define MATH_2PI (2.0f * MATH_PI)
+#endif
+
 #ifndef MATH_SQRT2
 #define MATH_SQRT2 1.41421356f
 #endif
