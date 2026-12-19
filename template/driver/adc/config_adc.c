@@ -56,17 +56,17 @@ void CADC_Stop(void) {
 volatile Float_t VDDA_mv = 3300.0f;
 volatile Float_t adc_calibrated_mv[ADC_DMA_BUFFER_SIZE];
 
-void CADC_Calibrate_VDDA(void) {
+static void CADC_Calibrate_VDDA(void) {
     if (adc_vrefint == 0u) {
         return;
     }
 
     VDDA_mv = (Float_t)VREFINT_CAL_VREF * (Float_t)VREFINT_CAL / (Float_t)adc_vrefint;
 }
-Float_t CADC_Calibrate_ADC(ADC_DMA_Buffer_t raw) {
-    return (Float_t)raw * VDDA_mv / 4095.0f;
+static Float_t CADC_Calibrate_ADC(ADC_DMA_Buffer_t raw) {
+    return (Float_t)raw * VDDA_mv * (1.0f / 4095.0f);
 }
-void CADC_Calibrate_All(void) {
+static void CADC_Calibrate_All(void) {
     if (VDDA_mv <= 0.0f) {
         return;
     }
