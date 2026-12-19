@@ -14,6 +14,7 @@ typedef struct {
 
     struct {
         Float_t window[SLIDING_FILTER_WINDOW_SIZE];
+        Float_t sum;  // 窗口内样本之和（不受输出限幅影响）
         size_t idx;
     } _state;
 
