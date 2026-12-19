@@ -35,7 +35,10 @@ typedef struct {
 
     struct {
         Float_t w;      // 目标角频率，w = 2*pi*target_freq/sample_freq，单位：rad
+        Float_t sin_w;      // sin(w)，Init 时缓存
+        Float_t cos_w;      // cos(w)，Init 时缓存
         Float_t coeff;  // 递推系数 2*cos(w)
+        Float_t mag_scale;  // 幅值换算系数 2/window_size
 
         Float_t s1;  // 状态量 s[n-1]
         Float_t s2;  // 状态量 s[n-2]
