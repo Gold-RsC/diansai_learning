@@ -1,8 +1,5 @@
 #include "sin_analyzer.h"
-
-/* 内部 SOGI-PLL 环路参数：自然频率与阻尼比（误差已归一化，与输入幅值无关） */
-#define SIN_ANALYZER_PLL_OMEGA_N (2.0f * MATH_PI * 20.0f)
-#define SIN_ANALYZER_PLL_ZETA 0.707f
+#include "atan2.h"
 
 /* 启动屏蔽周期数：SOGI 收敛前不对外输出，避免首拍数据偏差 */
 #define SIN_ANALYZER_SETTLE_CYCLES 2
@@ -43,12 +40,11 @@ void Sin_Analyzer_Init(
 
     analyzer->trigger.data_ready = false;
 
-    /* 额定频率取工频并限幅到调用方给定范围，作为 PLL 初始频率与频率块平均初值 */
+    /* 中心频率取工频并限幅到调用方给定范围，作为 SOGI 中心频率与频率块平均初值 */
     Float_t grid_freq = clamp(GRID_FREQUENCY, min_freq, max_freq);
     analyzer->_state.freq_avg = grid_freq;
 
-    SPLL_1Ph_Sogi_Init(
-        &analyzer->_state.spll, grid_freq, measure_freq, SIN_ANALYZER_PLL_OMEGA_N, SIN_ANALYZER_PLL_ZETA);
+    SOGI_Init(&analyzer->_state.sogi, measure_freq, grid_freq);
 }
 
 void Sin_Analyzer_Reset(Sin_Analyzer_t* analyzer) {
@@ -61,16 +57,16 @@ void Sin_Analyzer_Reset(Sin_Analyzer_t* analyzer) {
 }
 
 void Sin_Analyzer_Update(Sin_Analyzer_t* analyzer, Float_t sample) {
-    /* 1. SOGI-PLL 生成基波正交分量；PLL 环路输出不参与测量 */
-    SPLL_1Ph_Sogi_Update(&analyzer->_state.spll, sample);
+    /* 1. SOGI 生成基波正交分量 */
+    SOGI_Update(&analyzer->_state.sogi, sample);
 
-    Float_t alpha  = analyzer->_state.spll._state.osg_u[0];
-    Float_t beta   = analyzer->_state.spll._state.osg_qu[0];
+    Float_t alpha = analyzer->_state.sogi.out.alpha;
+    Float_t beta  = analyzer->_state.sogi.out.beta;
     Float_t mag_sq = alpha * alpha + beta * beta;
 
     /* 2. 基波相位：α = A*sin(theta)，β = -A*cos(theta)，每个采样点更新 */
     if (mag_sq > SIN_ANALYZER_MIN_MAG_SQ) {
-        Float_t theta = atan2f(alpha, -beta);
+        Float_t theta = Atan2_Fast(alpha, -beta);
         if (theta < 0.0f) {
             theta += 2.0f * MATH_PI;
         }

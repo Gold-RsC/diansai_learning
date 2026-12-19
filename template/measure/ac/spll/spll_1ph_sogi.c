@@ -1,7 +1,7 @@
 #include "spll_1ph_sogi.h"
 #include "sin_lut.h"
 
-void SPLL_1Ph_Sogi_Init(SPLL_1ph_Sogi_t* analyzer,
+void SPLL_1Ph_SOGI_Init(SPLL_1ph_SOGI_t* analyzer,
                         Float_t grid_freq,
                         Float_t isr_freq,
                         Float_t omega_n,
@@ -13,39 +13,22 @@ void SPLL_1Ph_Sogi_Init(SPLL_1ph_Sogi_t* analyzer,
     analyzer->param.omega_n   = omega_n;
     analyzer->param.zeta      = zeta;
 
-    // 计算采样时间间隔
-    analyzer->_state.delta_t = 1.0f / isr_freq;
+    // 初始化 SOGI
+    SOGI_Init(&analyzer->_state.sogi, isr_freq, grid_freq);
 
-    // 计算 SOGI 与环路滤波器内部系数
-    SPLL_1Ph_Sogi_Coeff_Calc(analyzer);
-
-    // 清零历史缓冲区与输出
-    SPLL_1Ph_Sogi_Reset(analyzer);
+    // 计算环路滤波器内部系数，并清零历史与输出
+    SPLL_1Ph_SOGI_Coeff_Calc(analyzer);
+    SPLL_1Ph_SOGI_Reset(analyzer);
 }
 
-void SPLL_1Ph_Sogi_Reset(SPLL_1ph_Sogi_t* analyzer)
+void SPLL_1Ph_SOGI_Reset(SPLL_1ph_SOGI_t* analyzer)
 {
-    // 清零输入数据缓冲区
-    analyzer->_state.u[0] = 0.0f;
-    analyzer->_state.u[1] = 0.0f;
-    analyzer->_state.u[2] = 0.0f;
+    SOGI_Reset(&analyzer->_state.sogi);
 
-    // 清零 SOGI 直接通路输出缓冲区
-    analyzer->_state.osg_u[0] = 0.0f;
-    analyzer->_state.osg_u[1] = 0.0f;
-    analyzer->_state.osg_u[2] = 0.0f;
+    analyzer->_state.ylf[0]   = 0.0f;
+    analyzer->_state.ylf[1]   = 0.0f;
+    analyzer->_state.err_prev = 0.0f;
 
-    // 清零 SOGI 正交通路输出缓冲区
-    analyzer->_state.osg_qu[0] = 0.0f;
-    analyzer->_state.osg_qu[1] = 0.0f;
-    analyzer->_state.osg_qu[2] = 0.0f;
-
-    // 清零环路滤波器数据
-    analyzer->_state.ylf[0]    = 0.0f;
-    analyzer->_state.ylf[1]    = 0.0f;
-    analyzer->_state.err_prev  = 0.0f;
-
-    // 清零输出量
     analyzer->out.fo     = 0.0f;
     analyzer->out.theta  = 0.0f;
     analyzer->out.sine   = 0.0f;
@@ -54,39 +37,13 @@ void SPLL_1Ph_Sogi_Reset(SPLL_1ph_Sogi_t* analyzer)
     analyzer->out.u_D    = 0.0f;
 }
 
-void SPLL_1Ph_Sogi_Coeff_Calc(SPLL_1ph_Sogi_t* analyzer)
+void SPLL_1Ph_SOGI_Coeff_Calc(SPLL_1ph_SOGI_t* analyzer)
 {
-    // 计算角频率 ω = 2 * π * fn
-    Float_t wn = analyzer->param.grid_freq * 2.0f * MATH_PI;
+    analyzer->_state.delta_t = 1.0f / analyzer->param.isr_freq;
 
-    // SOGI 增益系数 k，典型值取 0.5
-    // k 影响 SOGI 的带宽：k 越大，带宽越宽，动态响应越快，但滤波效果变差
-    analyzer->_state.osg_k = 0.5f;
-
-    // 计算中间变量 x = ω * Ts
-    analyzer->_state.osg_x = wn * analyzer->_state.delta_t;
-
-    // 计算中间变量 y = (ω * Ts)^2
-    analyzer->_state.osg_y = analyzer->_state.osg_x * analyzer->_state.osg_x;
-
-    // 计算归一化因子 temp = 1 / (x + y + 4)
-    // 该因子来源于双线性变换（Tustin 变换）离散化 SOGI 传递函数
-    Float_t temp = 1.0f / (analyzer->_state.osg_x + analyzer->_state.osg_y + 4.0f);
-
-    // OSG 直接通路分子系数
-    // 直接通路传递函数实现同相信号提取
-    analyzer->_state.osg_b0 = analyzer->_state.osg_x * temp;
-    analyzer->_state.osg_b2 = -analyzer->_state.osg_b0;
-
-    // OSG 分母系数（直接通路与正交通路共用分母）
-    analyzer->_state.osg_a1 = (2.0f * (4.0f - analyzer->_state.osg_y)) * temp;
-    analyzer->_state.osg_a2 = (analyzer->_state.osg_x - analyzer->_state.osg_y - 4.0f) * temp;
-
-    // OSG 正交通路分子系数
-    // 正交通路传递函数实现 90° 相移信号提取
-    analyzer->_state.osg_qb0 = (0.5f * analyzer->_state.osg_y) * temp;
-    analyzer->_state.osg_qb1 = analyzer->_state.osg_qb0 * 2.0f;
-    analyzer->_state.osg_qb2 = analyzer->_state.osg_qb0;
+    // 同步参数并重算 SOGI 系数
+    SOGI_Set_Sample_Frequency(&analyzer->_state.sogi, analyzer->param.isr_freq);
+    SOGI_Set_Grid_Frequency(&analyzer->_state.sogi, analyzer->param.grid_freq);
 
     // 环路滤波器整定：二阶系统，误差已按幅值归一化
     // kp = 2*zeta*omega_n/(2*pi)，ki = omega_n^2/(2*pi)
@@ -98,42 +55,13 @@ void SPLL_1Ph_Sogi_Coeff_Calc(SPLL_1ph_Sogi_t* analyzer)
     analyzer->_state.lpf_b1 = -kp;
 }
 
-void SPLL_1Ph_Sogi_Update(SPLL_1ph_Sogi_t* analyzer, Float_t ac_voltage)
+void SPLL_1Ph_SOGI_Update(SPLL_1ph_SOGI_t* analyzer, Float_t ac_voltage)
 {
-    // -------------------------------------------------------------------------
-    // 步骤 1：更新当前输入电压采样值到缓冲区
-    // -------------------------------------------------------------------------
-    analyzer->_state.u[0] = ac_voltage;
+    // 步骤 1-2：SOGI 正交信号发生器
+    SOGI_Update(&analyzer->_state.sogi, ac_voltage);
 
-    // -------------------------------------------------------------------------
-    // 步骤 2：SOGI 正交信号发生器（OSG）
-    // -------------------------------------------------------------------------
-    // SOGI 通过二阶广义积分器生成一对正交信号 (u, qu)
-    // 其中 osg_u 为同相信号（与输入同相），osg_qu 为正交信号（滞后 90°）
-
-    // 直接通路：生成同相信号 osg_u[n]
-    analyzer->_state.osg_u[0] =
-          analyzer->_state.osg_b0 * (analyzer->_state.u[0] - analyzer->_state.u[2])
-        + analyzer->_state.osg_a1 * analyzer->_state.osg_u[1]
-        + analyzer->_state.osg_a2 * analyzer->_state.osg_u[2];
-
-    // 正交通路：生成正交信号 osg_qu[n]（滞后 osg_u 90°）
-    analyzer->_state.osg_qu[0] =
-          analyzer->_state.osg_qb0 * analyzer->_state.u[0]
-        + analyzer->_state.osg_qb1 * analyzer->_state.u[1]
-        + analyzer->_state.osg_qb2 * analyzer->_state.u[2]
-        + analyzer->_state.osg_a1 * analyzer->_state.osg_qu[1]
-        + analyzer->_state.osg_a2 * analyzer->_state.osg_qu[2];
-
-    // 数据移位：为下一次采样做准备，将当前值移入历史缓冲区
-    analyzer->_state.osg_u[2] = analyzer->_state.osg_u[1];
-    analyzer->_state.osg_u[1] = analyzer->_state.osg_u[0];
-
-    analyzer->_state.osg_qu[2] = analyzer->_state.osg_qu[1];
-    analyzer->_state.osg_qu[1] = analyzer->_state.osg_qu[0];
-
-    analyzer->_state.u[2] = analyzer->_state.u[1];
-    analyzer->_state.u[1] = analyzer->_state.u[0];
+    Float_t alpha = analyzer->_state.sogi.out.alpha;
+    Float_t beta  = analyzer->_state.sogi.out.beta;
 
     // -------------------------------------------------------------------------
     // 步骤 3：Park 变换（αβ → dq）
@@ -142,11 +70,8 @@ void SPLL_1Ph_Sogi_Update(SPLL_1ph_Sogi_t* analyzer, Float_t ac_voltage)
     // 通过 Park 变换投影到旋转的 dq 坐标系上
     // 当锁相环锁定时，Q 轴分量 u_Q 应趋近于 0
 
-    analyzer->out.u_Q = analyzer->out.cosine * analyzer->_state.osg_u[0]
-                  + analyzer->out.sine   * analyzer->_state.osg_qu[0];
-
-    analyzer->out.u_D = analyzer->out.cosine * analyzer->_state.osg_qu[0]
-                  - analyzer->out.sine   * analyzer->_state.osg_u[0];
+    analyzer->out.u_Q = analyzer->out.cosine * alpha + analyzer->out.sine * beta;
+    analyzer->out.u_D = analyzer->out.cosine * beta - analyzer->out.sine * alpha;
 
     // -------------------------------------------------------------------------
     // 步骤 4：归一化相位误差
@@ -190,6 +115,11 @@ void SPLL_1Ph_Sogi_Update(SPLL_1ph_Sogi_t* analyzer, Float_t ac_voltage)
     }
 
     // 计算相位角的正弦和余弦值，供下一次 Park 变换使用
+    Float_t theta_cos = analyzer->out.theta + 0.5f * MATH_PI;
+    if (theta_cos >= 2.0f * MATH_PI) {
+        theta_cos -= 2.0f * MATH_PI;
+    }
+
     analyzer->out.sine   = Sin_Lut_Get(analyzer->out.theta);
-    analyzer->out.cosine = Sin_Lut_Get(analyzer->out.theta + 0.5f * MATH_PI);
+    analyzer->out.cosine = Sin_Lut_Get(theta_cos);
 }

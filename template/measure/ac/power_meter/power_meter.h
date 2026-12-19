@@ -2,7 +2,7 @@
 #define __POWER_METER_H__
 
 #include "mbase.h"
-#include "spll_1ph_sogi.h"
+#include "sogi.h"
 
 /**
  * @brief 单相功率测量结构体
@@ -19,8 +19,8 @@ typedef struct {
     } param;
 
     struct {
-        SPLL_1ph_Sogi_t spll_v;  // 电压 SOGI-PLL：只用其 SOGI 正交分量
-        SPLL_1ph_Sogi_t spll_i;  // 电流 SOGI-PLL：只用其 SOGI 正交分量
+        SOGI_t sogi_v;  // 电压 SOGI
+        SOGI_t sogi_i;  // 电流 SOGI
         Float_t alpha_prev;      // 上一拍电压 SOGI 同相分量 α（用于检测过零）
         Float_t p_sum;           // 本周期内有功瞬时值的累加
         Float_t q_sum;           // 本周期内无功瞬时值的累加

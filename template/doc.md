@@ -33,10 +33,12 @@ debug/          调试输出与上位机
 
 **dsp/** — 通用 DSP 原语
 
+- [dsp/atan2](#dspatan2)
 - [dsp/notch](#dspnotch)
 - [dsp/goertzel](#dspgoertzel)
 - [dsp/lpf](#dsplpf)
 - [dsp/sin_lut](#dspsin_lut)
+- [dsp/sogi](#dspsogi)
 
 **filter/** — 通用滤波器
 
@@ -183,6 +185,33 @@ extern volatile Float_t adc_calibrated_mv[ADC_DMA_BUFFER_SIZE];
 **这些文件不在仓库里**，仓库里单独编译会停在
 `fatal error: hrtim.h: No such file or directory`。
 
+## dsp/sogi
+
+二阶广义积分器（SOGI）正交信号发生器：输入采样值，输出同相分量 `alpha` 与滞后 90° 的正交分量 `beta`。
+
+```c
+void SOGI_Init(SOGI_t* sogi, Float_t sample_freq, Float_t grid_freq);
+void SOGI_Reset(SOGI_t* sogi);
+void SOGI_Set_Sample_Frequency(SOGI_t* sogi, Float_t sample_freq);
+void SOGI_Set_Grid_Frequency(SOGI_t* sogi, Float_t grid_freq);
+void SOGI_Update(SOGI_t* sogi, Float_t sample);
+```
+
+结果在 `out.alpha` / `out.beta`。`SPLL`、`sin_analyzer`、`power_meter` 共用该模块。
+
+`SOGI_Init` 内部已完成系数计算与复位；系数计算为模块内部实现，外部通过 `SOGI_Init` 或两个 Setter 触发重算。运行中改采样频率或中心频率直接调用两个 Setter，会自动重算系数，不清历史状态，需要重新收敛时再调用 `SOGI_Reset`。
+
+## dsp/atan2
+
+快速 `atan2` 近似：把 `|y|/|x|` 归一化后用五次多项式算 `atan`，再按象限还原。
+只需 1 次浮点除法与若干乘加，避免 libm `atan2f` 的软件超越函数开销，最大误差约 `1.2e-5 rad`。
+
+```c
+Float_t Atan2_Fast(Float_t y, Float_t x);
+```
+
+返回角度单位 rad，范围 `[-π, π]`；`x`、`y` 均为 0 时返回 0。`sin_analyzer` 与 `goertzel` 用它计算相位。
+
 ## dsp/notch
 
 二阶 IIR 陷波器。中心频率处增益**严格为 0**，直流与奈奎斯特频率处严格为 1。
@@ -208,7 +237,7 @@ void    Goertzel_Reset(Goertzel_t* goertzel);
 Float_t Goertzel_Update(Goertzel_t* goertzel, Float_t sample);
 ```
 
-结果在 `out.magnitude` / `out.phase`，`out.ready` 为单拍脉冲。
+结果在 `out.magnitude` / `out.phase`，`out.ready` 为单拍脉冲。相位由 `Atan2_Fast`（`dsp/atan2`）计算。
 
 **窗口必须取基波的整数个周期**，否则频谱泄漏。
 
@@ -458,7 +487,7 @@ duty = SPWM_Update(&spwm);
 并网/并联（SPLL 给相位；`u_D` 是 SOGI 重构的电网基波幅值，不能直接用瞬时 `fo` 做判据）：
 
 ```c
-SPLL_1Ph_Sogi_Update(&spll, grid_v);
+SPLL_1Ph_SOGI_Update(&spll, grid_v);
 if (fabsf(spll.out.u_D) > lock_min_amp &&
     fabsf(spll.out.fo - target_freq) < lock_freq_tol) {
     SPWM_Set_Phase(&spwm, spll.out.theta);
@@ -505,7 +534,7 @@ void Sin_Analyzer_Update(Sin_Analyzer_t* analyzer, Float_t sample);
 bool Sin_Analyzer_Data_Ready(Sin_Analyzer_t* analyzer);
 ```
 
-内部嵌入 `SPLL_1ph_Sogi_t`，只用它的 SOGI 正交分量（α/β）：`out.rms` 取 αβ 平方和
+内部嵌入 `SOGI_t`（`dsp/sogi`），直接用其 α/β 正交分量：`out.rms` 取 αβ 平方和
 在一整个基波周期内的均方根，是**基波**有效值（不含谐波与直流），不是真 RMS；
 `out.freq` 由重构基波 α 的上升过零间隔按 N 个周期块平均得到，不受 PLL 的 `fo` 纹波影响。
 `zcd_threshold` 沿用旧字段名，现为最小基波有效值门限；`min_freq`/`max_freq` 兼作频率门禁，
@@ -519,13 +548,13 @@ bool Sin_Analyzer_Data_Ready(Sin_Analyzer_t* analyzer);
 | `amplitude` | 基波峰值（= `rms`×√2） |
 | `rms_total` | 真有效值，含谐波与直流（每点平方和整周期开方） |
 | `dc_offset` | 输入直流分量（整周期平均） |
-| `theta` | 基波相位，`[0, 2π)`，每采样点由 `atan2(α, -β)` 更新，可直接用作 SPWM 调制相位 |
+| `theta` | 基波相位，`[0, 2π)`，每采样点由 `Atan2_Fast(α, -β)` 更新，可直接用作 SPWM 调制相位 |
 | `freq` | 跟踪频率，块平均 |
 | `locked` | 输出是否可信（频率在范围内且幅值过门限） |
 
 `trigger.data_ready` 用 `Sin_Analyzer_Data_Ready()` 检查并清除，每个基波周期只返回一次 `true`。
 
-`sin_analyzer` 依赖 `measure/ac/spll`，集成时 spll 目录必须在 include 路径上。
+`sin_analyzer` 依赖 `dsp/sogi` 与 `dsp/atan2`，集成时这两个目录必须在 include 路径上。
 SOGI 系数按额定频率（`GRID_FREQUENCY` 限幅到 `[min_freq, max_freq]`）整定：额定频率附近
 rms/freq 准确；偏离额定较多时（如 51Hz）rms 有约 1% 的带通失配误差，60Hz 这类超范围输入
 会被频率门禁整体拒绝。
@@ -547,18 +576,18 @@ bool Power_Meter_Data_Ready(Power_Meter_t* meter);
 `out.reactive_power` 以**感性为正**。`out.rms_voltage` / `out.rms_current` 为基波有效值，
 `out.power_factor = P/S`。每个电压基波周期 `trigger.data_ready` 置位一次，
 用 `Power_Meter_Data_Ready()` 检查并清除；`locked` 仍在 `out` 中，语义与 `sin_analyzer` 相同。
-同样依赖 `measure/ac/spll`，SOGI 按额定频率整定。
+同样依赖 `dsp/sogi`，SOGI 按额定频率整定。
 
 ## measure/ac/spll
 
 单相 SOGI 锁相环，取自 TI C2000 SolarLib（原版 IQ23 定点，此处改浮点并增加幅值归一化）。
 
 ```c
-void SPLL_1Ph_Sogi_Init(SPLL_1ph_Sogi_t* analyzer, Float_t grid_freq, Float_t isr_freq,
+void SPLL_1Ph_SOGI_Init(SPLL_1ph_SOGI_t* analyzer, Float_t grid_freq, Float_t isr_freq,
                         Float_t omega_n, Float_t zeta);
-void SPLL_1Ph_Sogi_Reset(SPLL_1ph_Sogi_t* analyzer);
-void SPLL_1Ph_Sogi_Update(SPLL_1ph_Sogi_t* analyzer, Float_t ac_voltage);
-void SPLL_1Ph_Sogi_Coeff_Calc(SPLL_1ph_Sogi_t* analyzer);
+void SPLL_1Ph_SOGI_Reset(SPLL_1ph_SOGI_t* analyzer);
+void SPLL_1Ph_SOGI_Update(SPLL_1ph_SOGI_t* analyzer, Float_t ac_voltage);
+void SPLL_1Ph_SOGI_Coeff_Calc(SPLL_1ph_SOGI_t* analyzer);
 ```
 
 环路误差按 Park 后的 `sqrt(u_Q^2 + u_D^2)` 归一化，环路增益与输入幅值无关，输入可以直接

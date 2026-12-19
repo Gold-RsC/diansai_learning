@@ -1,9 +1,5 @@
 #include "power_meter.h"
 
-/* 内部 SOGI-PLL 环路参数：自然频率与阻尼比（误差已归一化，与输入幅值无关） */
-#define POWER_METER_PLL_OMEGA_N (2.0f * MATH_PI * 20.0f)
-#define POWER_METER_PLL_ZETA 0.707f
-
 /* 启动屏蔽周期数：SOGI 收敛前不对外输出 */
 #define POWER_METER_SETTLE_CYCLES 2
 
@@ -44,10 +40,8 @@ void Power_Meter_Init(Power_Meter_t* meter, Float_t sample_freq, Float_t min_fre
     Float_t grid_freq = clamp(GRID_FREQUENCY, min_freq, max_freq);
     meter->_state.freq_avg = grid_freq;
 
-    SPLL_1Ph_Sogi_Init(
-        &meter->_state.spll_v, grid_freq, sample_freq, POWER_METER_PLL_OMEGA_N, POWER_METER_PLL_ZETA);
-    SPLL_1Ph_Sogi_Init(
-        &meter->_state.spll_i, grid_freq, sample_freq, POWER_METER_PLL_OMEGA_N, POWER_METER_PLL_ZETA);
+    SOGI_Init(&meter->_state.sogi_v, sample_freq, grid_freq);
+    SOGI_Init(&meter->_state.sogi_i, sample_freq, grid_freq);
 }
 
 void Power_Meter_Reset(Power_Meter_t* meter) {
@@ -60,13 +54,13 @@ void Power_Meter_Reset(Power_Meter_t* meter) {
 
 void Power_Meter_Update(Power_Meter_t* meter, Float_t voltage_sample, Float_t current_sample) {
     /* 1. 电压、电流各做一路 SOGI，取出基波正交分量 */
-    SPLL_1Ph_Sogi_Update(&meter->_state.spll_v, voltage_sample);
-    SPLL_1Ph_Sogi_Update(&meter->_state.spll_i, current_sample);
+    SOGI_Update(&meter->_state.sogi_v, voltage_sample);
+    SOGI_Update(&meter->_state.sogi_i, current_sample);
 
-    Float_t v_alpha = meter->_state.spll_v._state.osg_u[0];
-    Float_t v_beta  = meter->_state.spll_v._state.osg_qu[0];
-    Float_t i_alpha = meter->_state.spll_i._state.osg_u[0];
-    Float_t i_beta  = meter->_state.spll_i._state.osg_qu[0];
+    Float_t v_alpha = meter->_state.sogi_v.out.alpha;
+    Float_t v_beta  = meter->_state.sogi_v.out.beta;
+    Float_t i_alpha = meter->_state.sogi_i.out.alpha;
+    Float_t i_beta  = meter->_state.sogi_i.out.beta;
 
     /* 2. 瞬时功率：p = vα*iα + vβ*iβ，q = vβ*iα - vα*iβ（峰值口径） */
     Float_t p_inst = v_alpha * i_alpha + v_beta * i_beta;

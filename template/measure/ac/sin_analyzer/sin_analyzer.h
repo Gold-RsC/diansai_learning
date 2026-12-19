@@ -2,7 +2,7 @@
 #define __SIN_ANALYZER_H__
 
 #include "mbase.h"
-#include "spll_1ph_sogi.h"
+#include "sogi.h"
 
 typedef struct {
     struct {
@@ -13,18 +13,7 @@ typedef struct {
     } param;
 
     struct {
-        Float_t rms;        // 基波有效值，单位：与输入同量纲
-        Float_t freq;       // 跟踪频率，单位：Hz
-        Float_t amplitude;  // 基波峰值，单位：与输入同量纲
-        Float_t theta;      // 基波相位，单位：rad，范围 [0, 2π)
-        Float_t rms_total;  // 真有效值（含谐波与直流），单位：与输入同量纲
-        Float_t dc_offset;  // 输入直流分量，单位：与输入同量纲
-
-        bool locked;      // 输出是否可信（频率与幅值均在有效范围内）
-    } out;
-
-    struct {
-        SPLL_1ph_Sogi_t spll;   // 内部 SOGI-PLL：只用其 SOGI 正交分量（α/β）
+        SOGI_t sogi;            // 内部 SOGI 正交信号发生器（α/β）
         Float_t alpha_prev;     // 上一拍 SOGI 同相分量 α（用于检测过零）
         Float_t amp_sq_sum;     // 本周期内基波幅值平方的累加
         Float_t sq_sum;         // 本周期内输入平方的累加（真有效值）
@@ -40,6 +29,17 @@ typedef struct {
     struct {
         bool data_ready;  // 有新结果，由 Sin_Analyzer_Data_Ready() 检查并清除
     } trigger;
+
+    struct {
+        Float_t rms;        // 基波有效值，单位：与输入同量纲
+        Float_t freq;       // 跟踪频率，单位：Hz
+        Float_t amplitude;  // 基波峰值，单位：与输入同量纲
+        Float_t theta;      // 基波相位，单位：rad，范围 [0, 2π)
+        Float_t rms_total;  // 真有效值（含谐波与直流），单位：与输入同量纲
+        Float_t dc_offset;  // 输入直流分量，单位：与输入同量纲
+
+        bool locked;      // 输出是否可信（频率与幅值均在有效范围内）
+    } out;
 } Sin_Analyzer_t;
 
 
@@ -54,7 +54,7 @@ typedef struct {
  *
  * @note 内部用 SOGI 相位跟踪提取基波正交分量：幅值取 αβ 的平方和，频率由
  *       重构基波 α 的过零间隔反推，相位由 atan2(α, -β) 得到。
- *       PLL 额定频率取 GRID_FREQUENCY 并限幅到 [min_freq, max_freq]。
+ *       SOGI 中心频率取 GRID_FREQUENCY 并限幅到 [min_freq, max_freq]。
  */
 void Sin_Analyzer_Init(
     Sin_Analyzer_t* analyzer, Float_t measure_freq, Float_t min_freq, Float_t max_freq, Float_t zcd_threshold);

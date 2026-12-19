@@ -15,7 +15,7 @@ This file provides guidance to Codex (claude/code) when working with code in thi
 ```
 mbase/          基础类型与宏，所有模块的根依赖
 driver/         MCU 外设驱动封装 —— hrtim / adc（依赖具体芯片的 HAL）
-dsp/            通用 DSP 原语 —— notch / goertzel / lpf / sin_lut
+dsp/            通用 DSP 原语 —— atan2 / notch / goertzel / lpf / sin_lut / sogi
 filter/         通用滤波器 —— harmonic / kalman / sliding
 control/
   common/       与拓扑无关的控制原语 —— pid / soft_start / protect
@@ -36,7 +36,7 @@ debug/          调试输出与上位机 —— print_adapt / vofa / debug
 
 - `SPWM_Update(spwm)` —— 纯调制器：只做「幅值 + 相位 → 占空比」，靠相位累加器推进，每次调用推进一个 PWM 周期，所以**必须按 `pwm_freq` 的节奏调用**（PWM 中断里）。模块不含测量与控制器。
 - 电压闭环在应用层组合：`Sin_Analyzer_Update` 测基波有效值，`PI_Update` / `QPR_Update` 的输出直接 `SPWM_Set_Amplitude`，再 `SPWM_Update`。
-- 并网在应用层组合：`SPLL_1Ph_Sogi_Update` 锁相，锁定时 `SPWM_Set_Phase(spll->out.theta)`，再 `SPWM_Update`。
+- 并网在应用层组合：`SPLL_1Ph_SOGI_Update` 锁相，锁定时 `SPWM_Set_Phase(spll->out.theta)`，再 `SPWM_Update`。
 
 两个值得注意的设计：
 
@@ -75,7 +75,7 @@ debug/          调试输出与上位机 —— print_adapt / vofa / debug
 ```bash
 INC="-Itemplate/mbase \
      -Itemplate/driver/hrtim -Itemplate/driver/adc \
-     -Itemplate/dsp/notch -Itemplate/dsp/goertzel -Itemplate/dsp/lpf -Itemplate/dsp/sin_lut \
+     -Itemplate/dsp/atan2 -Itemplate/dsp/notch -Itemplate/dsp/goertzel -Itemplate/dsp/lpf -Itemplate/dsp/sin_lut -Itemplate/dsp/sogi \
      -Itemplate/filter/harmonic -Itemplate/filter/kalman -Itemplate/filter/sliding \
      -Itemplate/control/common/pid -Itemplate/control/common/soft_start -Itemplate/control/common/protect \
      -Itemplate/control/dc/dcdc -Itemplate/control/dc/cv_cc -Itemplate/control/dc/mppt \
@@ -92,9 +92,9 @@ done
 
 - `-std=gnu11` 必需：`debug/vofa/vofa.h` 用了 GNU 的 `##__VA_ARGS__` 扩展。
 - `-Werror=implicit-function-declaration` 是价值最高的一个标志：漏改调用点在 gcc 里默认只是 warning，会"编译通过"但在 ARM 上静默返回垃圾值。
-- 这套 `-I` 齐全时 **27 个 `.c` 中，除 `Issues.md` 第 2 条涉及的 4 个（缺头文件）外全部干净通过**（零 warning）。
+- 这套 `-I` 齐全时 **29 个 `.c` 中，除 `Issues.md` 第 1 条涉及的 3 个（缺头文件）外全部干净通过**（零 warning）。
 
-**`-Itmp/stub` 是必需的**（`tmp/` 在 `.gitignore` 里，桩不在仓库内）。4 个头文件直接 `#include "stm32g4xx_hal.h"`：`driver/hrtim/config_hrtim.h`、`driver/adc/config_adc.h`、`debug/print_adapt/print_adapt.h`、`debug/debug/debug.h`；牵连 5 个 `.c`（`config_hrtim.c`、`config_adc.c`、`print_adapt.c`，以及经 `vofa.h → print_adapt.h` 的 `vofa.c`、`debug.c`）。此外 `config_hrtim.h` 还要 CubeMX 生成的 `"hrtim.h"`、`config_adc.h` 还要 `"adc.h"` 与 `"stm32g474xx.h"`、`print_adapt.h` 还要 `"usart.h"`。缺头文件时整棵树会停在 fatal error，27 个 `.c` 里 4 个编不过（见 `Issues.md` 第 2 条）。
+**`-Itmp/stub` 是必需的**（`tmp/` 在 `.gitignore` 里，桩不在仓库内）。4 个头文件直接 `#include "stm32g4xx_hal.h"`：`driver/hrtim/config_hrtim.h`、`driver/adc/config_adc.h`、`debug/print_adapt/print_adapt.h`、`debug/debug/debug.h`；牵连 5 个 `.c`（`config_hrtim.c`、`config_adc.c`、`print_adapt.c`，以及经 `vofa.h → print_adapt.h` 的 `vofa.c`、`debug.c`）。此外 `config_hrtim.h` 还要 CubeMX 生成的 `"hrtim.h"`、`config_adc.h` 还要 `"adc.h"` 与 `"stm32g474xx.h"`、`print_adapt.h` 还要 `"usart.h"`。缺头文件时整棵树会停在 fatal error，29 个 `.c` 里 3 个编不过（见 `Issues.md` 第 1 条）。
 
 桩只需**符号名与真实 HAL 对齐**，字段布局不必真实：
 
@@ -105,7 +105,9 @@ done
 
 **`harmonic.h` 依赖 `template/dsp/notch` 在 include 路径上。** 上面这套 `-I` 已经带上；集成到 Keil 工程时必须同样补上。
 
-**`sin_analyzer.h` 与 `power_meter.h` 依赖 `template/measure/ac/spll` 在 include 路径上**（内部嵌 `SPLL_1ph_Sogi_t` 做相位跟踪/正交分解），同理，上面的 `-I` 已包含。
+**`sin_analyzer.h` 与 `power_meter.h` 依赖 `template/dsp/sogi` 在 include 路径上**（内部嵌 `SOGI_t` 做正交分解；`SPLL` 也复用 `SOGI_t`），上面的 `-I` 已包含。
+
+**`goertzel.c` 与 `sin_analyzer.c` 依赖 `template/dsp/atan2` 在 include 路径上**（用 `Atan2_Fast` 计算相位），上面的 `-I` 已包含。
 
 **`spwm.c` 与 `spll_1ph_sogi.c` 依赖 `template/dsp/sin_lut` 在 include 路径上**（内部用 `Sin_Lut_Get` 算正弦/余弦），上面的 `-I` 已包含。
 
