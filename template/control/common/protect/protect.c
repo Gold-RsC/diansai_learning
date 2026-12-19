@@ -8,7 +8,7 @@ void Protect_Init(Protect_t* controller,
     controller->param.over_threshold  = over_threshold;
     controller->param.under_threshold = under_threshold;
     controller->param.hysteresis      = hysteresis;
-    controller->param.trip_count      = trip_count;
+    controller->param.trip_count      = (trip_count > 0u) ? trip_count : 1u;
 
     Protect_Reset(controller);
 }
