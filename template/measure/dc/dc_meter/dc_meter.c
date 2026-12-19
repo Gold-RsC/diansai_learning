@@ -31,8 +31,10 @@ Float_t DC_Meter_Update(DC_Meter_t* analyzer, Float_t sample) {
 
     /* 递推平均：average += (sample - average) / count，避免累加大数 */
     analyzer->_state.count++;
-    analyzer->_state.average +=
-        (sample - analyzer->_state.average) / (Float_t)analyzer->_state.count;
+    Float_t count_f = (analyzer->_state.count <= 0xFFFFFFFFu)
+                          ? (Float_t)(uint32_t)analyzer->_state.count
+                          : (Float_t)analyzer->_state.count;
+    analyzer->_state.average += (sample - analyzer->_state.average) / count_f;
 
     if (analyzer->param.window_size == 0u) {
         /* 无限窗口：每个点都更新，不清零 */
