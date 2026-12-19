@@ -33,9 +33,13 @@ void SPWM_Set_Frequency(SPWM_t* controller, Float_t freq) {
 }
 
 void SPWM_Set_Phase(SPWM_t* controller, Float_t theta) {
-    theta = fmodf(theta, 2.0f * MATH_PI);
-    if (theta < 0.0f) {
-        theta += 2.0f * MATH_PI;
+    const Float_t two_pi = 2.0f * MATH_PI;
+
+    if (theta < 0.0f || theta >= two_pi) {
+        theta = fmodf(theta, two_pi);
+        if (theta < 0.0f) {
+            theta += two_pi;
+        }
     }
     controller->_state.theta = theta;
 }

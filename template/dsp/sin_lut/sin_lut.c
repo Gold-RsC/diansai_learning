@@ -74,9 +74,13 @@ static const Float_t sin_table[SIN_LUT_SIZE] = {
 
 Float_t Sin_Lut_Get(Float_t theta) {
     /* 归一化到 [0, 2π) */
-    theta = fmodf(theta, 2.0f * MATH_PI);
-    if (theta < 0.0f) {
-        theta += 2.0f * MATH_PI;
+    const Float_t two_pi = 2.0f * MATH_PI;
+
+    if (theta < 0.0f || theta >= two_pi) {
+        theta = fmodf(theta, two_pi);
+        if (theta < 0.0f) {
+            theta += two_pi;
+        }
     }
 
     /* 表索引 + 小数部分，线性插值 */
